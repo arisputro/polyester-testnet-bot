@@ -331,6 +331,7 @@ class LiveGateway:
             api_key_id=key_id,
             api_private_key=priv,
             default_sub_account_id=cfg.subaccount_id,
+            default_account_id=cfg.subaccount_id,
             hydrate_catalogs=True,
         )
         self.rules: dict[str, PairRules] = self._load_rules()
@@ -433,7 +434,8 @@ class LiveGateway:
         return total
 
     def list_open(self, symbol: str) -> list:
-        result = self.client.orders.list_open(symbol=symbol)
+        result = self.client.orders.list_open(symbols=[symbol],
+                                              sub_account_id=self.cfg.subaccount_id)
         return list(getattr(result, "orders", []) or [])
 
     # -- writes -----------------------------------------------------------
@@ -453,12 +455,14 @@ class LiveGateway:
         request_id = f"qb1-batch-{uuid.uuid4().hex[:12]}"
         result = self._send(
             lambda: self.client.orders.batch_create(
-                items=items, request_id=request_id),
+                items=items, request_id=request_id,
+                sub_account_id=self.cfg.subaccount_id),
             request_id, "batch_create")
         admitted: dict[str, str | None] = {s: None for s in quotes}
         if result is None:
             return admitted  # unknown outcome: caller reconciles via list_open
-        for item, quote in zip(getattr(result, "items", []) or [],
+        for item, quote in zip(getattr(result, "results", None)
+                               or getattr(result, "items", []) or [],
                                quotes.values()):
             order_id = getattr(item, "order_id", "") or None
             status = getattr(item, "status", "")
@@ -480,7 +484,8 @@ class LiveGateway:
                     key=ClientOrderId(value=old.client_order_id),
                     new_price=str(new_price), new_qty=str(new_qty),
                     new_client_order_id=new_coid)],
-                symbol=symbol, request_id=request_id),
+                symbol=symbol, request_id=request_id,
+                sub_account_id=self.cfg.subaccount_id),
             request_id, "batch_replace")
         if result is None:
             return False  # unknown outcome: caller reconciles via list_open
@@ -490,12 +495,15 @@ class LiveGateway:
         from polyester.models import ClientOrderId
 
         self._send(
-            lambda: self.client.orders.cancel(key=ClientOrderId(value=coid)),
+            lambda: self.client.orders.cancel(
+                key=ClientOrderId(value=coid),
+                sub_account_id=self.cfg.subaccount_id),
             f"qb1-cancel-{uuid.uuid4().hex[:12]}", f"cancel {coid}")
 
     def cancel_all(self, symbol: str) -> None:
         self._send(
-            lambda: self.client.orders.cancel_all(symbol=symbol),
+            lambda: self.client.orders.cancel_all(
+                symbol=symbol, sub_account_id=self.cfg.subaccount_id),
             f"qb1-cancelall-{uuid.uuid4().hex[:12]}", "cancel_all")
 
     def arm_deadman(self, timeout_sec: int, symbol: str) -> None:
@@ -503,6 +511,7 @@ class LiveGateway:
         self._send(
             lambda: self.client.orders.cancel_all_after(
                 timeout_sec=timeout_sec, symbol=symbol,
+                sub_account_id=self.cfg.subaccount_id,
                 request_id=f"qb1-dms-{uuid.uuid4().hex[:12]}"),
             None, f"deadman {timeout_sec}s")
 
