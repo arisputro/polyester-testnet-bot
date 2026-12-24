@@ -57,7 +57,7 @@ jobs:
           POLYESTER_PAIRS: "AVAX-USDT,ARB-USDT,POL-USDT,BONK-USDT,BCH-USDT"
         run: |
           set +e
-          timeout -s TERM 50m python "quote_bot (1).py"
+          timeout -s TERM 50m python "quote_bot_v2.py"
           rc=$?
           # 124 = session length reached, bot cancelled its orders on TERM
           if [ "$rc" = "124" ]; then exit 0; fi
