@@ -1,0 +1,63 @@
+name: polyester-testnet
+
+on:
+  schedule:
+    # Daily claim 07:05 WIB = 00:05 UTC
+    - cron: "5 0 * * *"
+    # Trading sessions every 4 hours (UTC): 01,05,09,13,17,21
+    - cron: "10 1,5,9,13,17,21 * * *"
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "claim or trade"
+        required: true
+        default: "claim"
+
+concurrency:
+  group: polyester
+  cancel-in-progress: false
+
+jobs:
+  claim:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule == '5 0 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'claim')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Daily claim
+        env:
+          POLYESTER_API_KEY_ID: ${{ secrets.CLAIM_API_KEY_ID }}
+          POLYESTER_API_KEY_PRIVATE: ${{ secrets.CLAIM_API_KEY_PRIVATE }}
+        run: python claim_daily.py claim
+
+  trade:
+    if: >-
+      (github.event_name == 'schedule' && github.event.schedule != '5 0 * * *') ||
+      (github.event_name == 'workflow_dispatch' && inputs.job == 'trade')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Quoting session (50 minutes)
+        env:
+          POLYESTER_API_KEY_ID: ${{ secrets.BOT_API_KEY_ID }}
+          POLYESTER_API_KEY_PRIVATE: ${{ secrets.BOT_API_KEY_PRIVATE }}
+          POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
+          POLYESTER_PAIRS: "AVAX-USDT,ARB-USDT,POL-USDT,BONK-USDT,BCH-USDT"
+        run: |
+          set +e
+          timeout -s TERM 50m python quote_bot.py
+          rc=$?
+          # 124 = session length reached, bot cancelled its orders on TERM
+          if [ "$rc" = "124" ]; then exit 0; fi
+          exit $rc
