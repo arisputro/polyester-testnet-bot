@@ -53,10 +53,11 @@ jobs:
           POLYESTER_API_KEY_ID: ${{ secrets.BOT_API_KEY_ID }}
           POLYESTER_API_KEY_PRIVATE: ${{ secrets.BOT_API_KEY_PRIVATE }}
           POLYESTER_SUBACCOUNT_ID: ${{ secrets.POLYESTER_SUBACCOUNT_ID }}
+          POLYESTER_ACCOUNT_ID: ${{ secrets.POLYESTER_ACCOUNT_ID }}
           POLYESTER_PAIRS: "AVAX-USDT,ARB-USDT,POL-USDT,BONK-USDT,BCH-USDT"
         run: |
           set +e
-          timeout -s TERM 50m python quote_bot.py
+          timeout -s TERM 50m python "quote_bot (1).py"
           rc=$?
           # 124 = session length reached, bot cancelled its orders on TERM
           if [ "$rc" = "124" ]; then exit 0; fi
